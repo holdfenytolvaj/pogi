@@ -276,6 +276,12 @@ export class PgDb extends QueryAble /*implements IPgDb*/ {
         let res = await this.query(TYPE2OID);
         for (let tt of res || []) {
             type2oid[tt.typname] = +tt.oid;
+            // pg already decodes the built-in arrays in TYPE2OID, including nested values.
+            // Mark them as known so the fallback for custom arrays leaves their parsers alone.
+            if (tt.typname.startsWith('_')) {
+                delete this.pgdbTypeParsers[tt.oid];
+                this.knownOids[tt.oid] = true;
+            }
         }
 
         let specialTypeFields: { schema_name: string, table_name: string, column_name: string, typid: number, typcategory: string }[]
@@ -290,58 +296,6 @@ export class PgDb extends QueryAble /*implements IPgDb*/ {
                                 FieldType.ARRAY;
             }
         }
-
-        // https://web.archive.org/web/20160613215445/https://doxygen.postgresql.org/include_2catalog_2pg__type_8h_source.html
-        // https://github.com/lib/pq/blob/master/oid/types.go
-
-        let builtInArrayTypeParsers: { oidList: number[], parser: (s: string) => any }[] = [
-            {
-                oidList: [
-                    type2oid['_bool'] // bool[]
-                ],
-                parser: PgConverters.parseBooleanArray
-            },
-            {
-                oidList: [
-                    type2oid['_int2'], // smallInt[] int2[]
-                    type2oid['_int4'], // integer[]  int4[]
-                    type2oid['_float4'],  // real[] float4[]
-                ],
-                parser: PgConverters.parseNumberArray
-            },
-            {
-                oidList: [
-                    type2oid['_text'], // text[]
-                    type2oid['_varchar']  // varchar[]
-                ],
-                parser: PgConverters.parseArray
-            },
-            {
-                oidList: [
-                    type2oid['_json'], // json[]
-                    type2oid['_jsonb'] // jsonb[]
-                ],
-                parser: PgConverters.parseJsonArray
-            },
-            {
-                oidList: [
-                    type2oid['_date'], // date[]
-                    type2oid['_time'],
-                    type2oid['_timetz'],
-                    type2oid['_timestamp'], //timestamp[]
-                    type2oid['_timestamptz'],
-                ],
-                parser: PgConverters.parseDateArray
-            }
-        ];
-
-        builtInArrayTypeParsers.forEach(parserObj => {
-            parserObj.oidList.forEach(oid => {
-                pg.types.setTypeParser(oid, parserObj.parser);
-                delete this.pgdbTypeParsers[oid];
-                this.knownOids[oid] = true;
-            });
-        });
 
         for (let r of specialTypeFields) {
             if (this.knownOids[r.typid] && !this.pgdbTypeParsers[r.typid]) {

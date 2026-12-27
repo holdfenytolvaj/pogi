@@ -19,7 +19,7 @@ export function parseArray(s: string): (string | null)[] {
     return valList;
 };
 
-export function parseNumberWithValidation(s: string): number | null {
+export function parseNumberWithValidation(s: string | number): number | null {
     if (s === 'NULL') {
         return null;
     }
@@ -46,7 +46,18 @@ export function parseBoolOrNull(s: string): boolean | null {
 
 export let parseBooleanArray = (s: string): (boolean | null)[] => s == "{}" ? [] : s.substring(1, s.length - 1).split(',').map(parseBoolOrNull);
 export let parseNumberArray = (s: string): (number | null)[] => s == "{}" ? [] : s.substring(1, s.length - 1).split(',').map(parseNumberOrNull);
-export let parseNumberArrayWithValidation = (s: string[]) => s.map(parseNumberWithValidation);
+
+type PgArray<T> = (T | null | PgArray<T>)[];
+
+export function parseNumberArrayWithValidation(values: (string | number | null)[]): (number | null)[];
+export function parseNumberArrayWithValidation(values: PgArray<string | number>): PgArray<number>;
+export function parseNumberArrayWithValidation(values: PgArray<string | number>): PgArray<number> {
+    return values.map(value => {
+        if (Array.isArray(value)) return parseNumberArrayWithValidation(value);
+        return value === null ? null : parseNumberWithValidation(value);
+    });
+}
+
 export let parseDateArray = (s: string): (Date | null)[] => s == "{}" ? [] : s.substring(1, s.length - 1).split(',').map(d => d == 'NULL' ? null : moment(d.substring(1, d.length - 1)).toDate());
 export let parseJsonArray = (s: string): (Object | null)[] => {
     let vals = parseArray(s);
